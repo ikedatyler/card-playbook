@@ -64,14 +64,14 @@ function isoDate(s){
   return '';
 }
 function parse(t,added){
-  var lines=t.split('\n').map(function(l){return l.trim();}).filter(function(l){return l&&!ADDRE.test(l)&&!DONERE.test(l)&&!/^(new|offer|expiring soon|online|in-store|online & in-store|details|terms apply|view details|\d+ (days?|hours?) left)$/i.test(l);});
+  var lines=t.split('\n').map(function(l){return l.trim();}).filter(function(l){return l&&!ADDRE.test(l)&&!DONERE.test(l)&&!/^(new|offer|expiring soon|online|in-store|online & in-store|details|terms apply|view details|\d+\s*(d|h|days?|hours?) left)$/i.test(l);});
   var vl=lines.filter(function(l){return VAL.test(l);})[0]||'';
   var merchant=lines.filter(function(l){return l!==vl&&!VAL.test(l)&&!/expire|exp\b|ends?\b|valid|days? left/i.test(l)&&l.length>=2&&l.length<=60;})[0]||'';
   if(!merchant||!vl)return null;
   var all=lines.join(' '),raw=t.replace(/\n/g,' '),o={merchant:merchant,added:!!added},m;
   var em=all.match(/(?:expires?|exp\.?|ends?|valid (?:through|until|thru))\s*:?\s*(?:on\s+)?([A-Za-z]{3,9}\.?\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i);
   if(em)o.ends=isoDate(em[1]);
-  var dl=raw.match(/(\d+)\s+days?\s+left/i);if(!o.ends&&dl){var d=new Date(Date.now()+ +dl[1]*864e5);o.ends=d.toISOString().slice(0,10);}
+  var dl=raw.match(/(\d+)\s*d(?:ays?)?\s+left/i);if(!o.ends&&dl){var d=new Date(Date.now()+ +dl[1]*864e5);o.ends=d.toISOString().slice(0,10);}
   var v=vl+' '+all;
   if((m=v.match(/spend\s+\$\s?([\d,]+(?:\.\d+)?)(?:\s+or\s+more)?[^$]{0,40}?(?:get|earn|receive)\s+\$\s?([\d,]+(?:\.\d+)?)/i))){o.kind='cash';o.spend=money(m[1]);o.amount=money(m[2]);}
   else if((m=v.match(/(?:get|earn|receive)\s+\$\s?([\d,]+(?:\.\d+)?)[^$]{0,50}?(?:spend|purchase)s?\s+(?:of\s+)?\$\s?([\d,]+(?:\.\d+)?)/i))){o.kind='cash';o.amount=money(m[1]);o.spend=money(m[2]);}
@@ -150,6 +150,41 @@ var CANADD=ISS==='amex'||ISS==='chase', STOP=false;
 var NOTOFFER=/authorized user|additional card|refer a friend|upgrade your|apply (now|for)|personal loan|pay over time|savings account|checking account|credit limit/i;
 function okey(o){return o.merchant.toLowerCase()+'|'+(o.amount||o.pct||o.note||'');}
 function chaseIcon(t,re){return deepAll(t).filter(function(e){return e.tagName==='MDS-ICON'&&re.test(e.getAttribute('type')||'');})[0]||null;}
+// Newer Chase layout: tiles have no Add control, so open the offer, press Add there, then go back.
+var TRACE='';
+function ctiles(){return ISS==='chase'?deepAll(document.body).filter(function(e){return /tileClickableSurfaceContainer/.test(typeof e.className==='string'?e.className:'')&&vis(e);}):[];}
+function cardOf(t){var n=t,q;for(var i=0;i<5;i++){q=up(n);if(!q||q===document.body||deepAll(q).filter(function(e){return /tileClickableSurfaceContainer/.test(typeof e.className==='string'?e.className:'');}).length>1)break;n=q;}return n;}
+function dlab(e){var g=function(x){return x&&x.getAttribute?(x.getAttribute('text')||x.getAttribute('label')||x.getAttribute('button-text')||x.getAttribute('aria-label')||''):'';},h=e.getRootNode&&e.getRootNode().host;return (txt(e)||g(e)||(h?txt(h)||g(h):'')).replace(/\s+/g,' ').trim();}
+function dctls(){return deepAll(document.body).filter(function(e){return !box.contains(e)&&vis(e)&&(e.tagName==='BUTTON'||/^MDS-(BUTTON|LINK)/.test(e.tagName)||e.getAttribute('role')==='button');});}
+var DADD=/^(add|activate)( this)?( offer)?( to (my |your )?(card|account))?$/i, DDONE=/^(offer )?(added|activated)( to (my |your )?(card|account))?[.!]?$/i;
+function dAdd(){return dctls().filter(function(e){return e.tagName!=='A'&&!e.disabled&&DADD.test(dlab(e));})[0]||null;}
+function dDone(){return deepAll(document.body).some(function(e){return !box.contains(e)&&e.children.length<3&&vis(e)&&DDONE.test(dlab(e));});}
+function snap(tag){TRACE+='\n['+tag+'] '+location.hash.replace(/\?.*$/,'').replace(/\d{3,}/g,'#').slice(0,120)+' tiles='+ctiles().length+' ctl: '+dctls().filter(function(e){return !/tile/i.test(String(e.className));}).map(function(e){return e.tagName.toLowerCase()+':'+dlab(e).replace(/\d{3,}/g,'#').slice(0,32);}).filter(function(x,i,a){return a.indexOf(x)===i;}).slice(-30).join(' | ');}
+function press(e){e.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true,cancelable:true,view:window}));}
+function plusOf(surf){ // the + sits in the card but outside its main clickable area
+  var c=deepAll(cardOf(surf)).filter(function(e){if(surf.contains(e)||!vis(e))return false;var r=e.getBoundingClientRect();if(r.width>72||r.height>72||r.width<8)return false;if(/\d/.test(txt(e)))return false;
+    return e.tagName==='BUTTON'||e.getAttribute('role')==='button'||/^MDS-/.test(e.tagName)||/^(svg|img|i)$/i.test(e.tagName)||e.tabIndex>=0;});
+  var named=c.filter(function(e){return /add|plus|^\+$/i.test([lab(e),e.getAttribute('type'),e.getAttribute('data-testid'),e.id,typeof e.className==='string'?e.className:''].join(' '));});
+  return named[0]||c[0]||null;
+}
+async function addInside(x){
+  var here=location.href,n0=ctiles().length,sc=scroller(),y=sc?sc.scrollTop:window.scrollY,d0=dDone(),res='fail';
+  var plus=plusOf(x.b),viaPlus=false,moved=function(){return location.href!==here||dAdd()||(!d0&&dDone())||ctiles().length<n0/2;};
+  if(plus){press(plus);viaPlus=await waitFor(moved,4000);}
+  if(!viaPlus){x.b.click();await waitFor(moved,5000);}
+  await waitFor(function(){return dAdd()||(!d0&&dDone());},viaPlus?1800:5000);
+  var a=dAdd();
+  if(a){a.click();if(await waitFor(function(){return dDone()||!dAdd();},6000)){await sleep(500);res=trouble()?'fail':'ok';}}
+  else if((!d0&&dDone())||(viaPlus&&location.href!==here&&!trouble()))res='ok'; // pressing + adds the offer, then opens its page
+  if(TRACE.length<1500)snap((plus?'plus='+plus.tagName+'/'+(plus.getAttribute('type')||plus.getAttribute('data-testid')||lab(plus)).slice(0,30)+(viaPlus?'':' no effect'):'no plus')+' '+res);
+  if(res==='fail'&&TRACE.length<4000)snap('opened '+x.o.merchant);
+  var back=function(){return location.href===here&&ctiles().length>=Math.min(5,n0)&&!dAdd();};
+  if(location.href!==here)history.back();
+  else if(!back()){var c=dctls().filter(function(e){return e.id==='back-button'||/^(close|back|go back|close dialog)$/i.test(dlab(e))||/^(close|back)\b/i.test(e.getAttribute('aria-label')||'');})[0];if(c)c.click();}
+  if(!await waitFor(back,10000)){snap('no return');return 'lost';}
+  await sleep(300);sc=scroller();if(sc)sc.scrollTop=y;else window.scrollTo(0,y);await sleep(200);
+  return res;
+}
 function addTargets(){
   var out=[],SK=skipRoots(),seen=new Set();
   var put=function(b,t){if(!t||seen.has(t)||SK.some(function(r){return r.contains(b);}))return;seen.add(t);var pt=parts(t);if(NOTOFFER.test(pt))return;var o=parse(pt,false);if(!o){var ln=logoName(t);if(ln)o=parse(ln+'\n'+pt,false);}if(o)out.push({b:b,t:t,o:o,k:okey(o)});};
@@ -157,6 +192,7 @@ function addTargets(){
     var n=i,t=null;for(var j=0;j<8&&n&&n!==document.body;j++){n=up(n);if(n&&n.getAttribute&&n.getAttribute('role')==='button'&&VAL.test(parts(n))){t=n;break;}}
     put(i,t||tileOf(i));});
   controls().forEach(function(b){if(b.tagName==='A'||b.disabled||b.getAttribute('aria-disabled')==='true'||box.contains(b)||!isAdd(b)||/^save/i.test(lab(b)))return;put(b,tileOf(b));});
+  if(ISS==='chase'&&!out.length)ctiles().forEach(function(c){var t=cardOf(c);if(doneIn(t))return;var n=out.length;put(c,t);if(out.length>n)out[n].inside=1;});
   return out;
 }
 function trouble(){
@@ -166,6 +202,7 @@ function trouble(){
 }
 async function waitFor(f,ms){for(var t=0;t<ms;t+=200){if(f())return true;await sleep(200);}return !!f();}
 async function addOne(x){
+  if(x.inside)return await addInside(x);
   var here=location.href,sc=scroller(),y=sc?sc.scrollTop:window.scrollY;
   x.b.click();
   if(ISS==='chase'){
@@ -180,7 +217,7 @@ async function addOne(x){
   return await waitFor(function(){return !left();},5000)?'ok':'fail';
 }
 async function addAll(limit,offers,total){
-  var tried={},names=[],bad=0,why='',stall=0,by={};offers.forEach(function(o){by[okey(o)]=o;});STOP=false;
+  var tried={},names=[],bad=0,why='',stall=0,by={};offers.forEach(function(o){by[okey(o)]=o;if(o.added)tried[okey(o)]=1;});STOP=false;
   var sc=scroller(),SK=skipRoots(),yb=0;SK.forEach(function(r){yb=Math.max(yb,r.getBoundingClientRect().bottom+(sc?sc.scrollTop:window.scrollY));});
   if(sc)sc.scrollTop=yb;else window.scrollTo(0,yb);await sleep(500);
   var show=function(){ui('Adding offers… '+names.length+' of '+Math.min(limit,Math.max(total,names.length))+'. Keep this page open and your screen on.',btn('Stop','cps'));box.querySelector('#cps').onclick=function(){STOP=true;this.textContent='Stopping…';};};
@@ -227,7 +264,7 @@ function finish(offers,addedNow,target,lead){
   var c=code(offers),n=offers.length,na=offers.filter(function(o){return o.added;}).length;
   ui((lead||'')+'Found '+n+' '+NAMES[ISS]+(PORTAL?' store rates':' offers')+(target&&n<target?' (the page says '+target+'; scroll the list once by hand and tap the bookmark again if any are missing)':'')+'. Tap Copy, then open Card Playbook → Offers → Paste offers from your bank.',btn('Copy for Card Playbook','cpc',1));
   var dbgb=document.createElement('button');dbgb.textContent='Something off? Copy troubleshooting details';dbgb.setAttribute('style','display:block;margin:10px auto 0;background:none;border:0;color:#9fb3aa;font:13px -apple-system,sans-serif;text-decoration:underline');box.appendChild(dbgb);
-  dbgb.onclick=function(){var sc=scroller(),de=document.scrollingElement||document.documentElement;var d='CPDBG2 '+location.hostname+location.pathname+'\nfound='+n+' target='+(target||0)+' scroller='+(sc?(sc.tagName+'.'+(sc.className||'').toString().slice(0,40)+' h='+sc.scrollHeight):'window h='+de.scrollHeight)+' y='+(sc?sc.scrollTop:scrollY)+' skipRoots='+skipRoots().length+' vals='+valLeaves().length+' addable='+(CANADD?addTargets().length:'-')+' addedNow='+(addedNow||0)+'\ntile: '+(function(){var v=valLeaves()[0],t=v&&tileOfVal(v);return t?expand(t).outerHTML.replace(/\s(src|srcset|style|d)="[^"]*"/gi,'').slice(0,2500):'';})()+'\nfirst: '+offers.slice(0,4).map(function(o){return o.merchant+' / '+(o.amount||o.pct||o.note||'');}).join(' | ')+'\nlast: '+offers.slice(-3).map(function(o){return o.merchant;}).join(' | ');(navigator.clipboard?navigator.clipboard.writeText(d):Promise.reject()).then(function(){dbgb.textContent='Copied. Send it to whoever shared Card Playbook with you.';}).catch(function(){var ta=document.createElement('textarea');ta.value=d;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();dbgb.textContent='Copied. Send it to whoever shared Card Playbook with you.';});};
+  dbgb.onclick=function(){var sc=scroller(),de=document.scrollingElement||document.documentElement;var d='CPDBG2 '+location.hostname+location.pathname+'\nfound='+n+' target='+(target||0)+' scroller='+(sc?(sc.tagName+'.'+(sc.className||'').toString().slice(0,40)+' h='+sc.scrollHeight):'window h='+de.scrollHeight)+' y='+(sc?sc.scrollTop:scrollY)+' skipRoots='+skipRoots().length+' vals='+valLeaves().length+' addable='+(CANADD?addTargets().length:'-')+' tiles='+ctiles().length+' addedNow='+(addedNow||0)+TRACE+'\ntile: '+(function(){var v=valLeaves()[0],t=v&&tileOfVal(v);return t?(ISS==='chase'&&ctiles().length?cardOf(ctiles()[0]).parentElement||t:expand(t)).outerHTML.replace(/\s(src|srcset|style|d)="[^"]*"/gi,'').slice(0,2500):'';})()+'\nfirst: '+offers.slice(0,4).map(function(o){return o.merchant+' / '+(o.amount||o.pct||o.note||'');}).join(' | ')+'\nlast: '+offers.slice(-3).map(function(o){return o.merchant;}).join(' | ');(navigator.clipboard?navigator.clipboard.writeText(d):Promise.reject()).then(function(){dbgb.textContent='Copied. Send it to whoever shared Card Playbook with you.';}).catch(function(){var ta=document.createElement('textarea');ta.value=d;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();dbgb.textContent='Copied. Send it to whoever shared Card Playbook with you.';});};
   box.querySelector('#cpc').onclick=function(){
     var done=function(){box.querySelector('#cpm').textContent='Copied. Now open Card Playbook → Offers → Paste offers.';box.querySelector('#cpc').textContent='Copied ✓';};
     (navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(done).catch(function(){var ta=document.createElement('textarea');ta.value=c;ta.setAttribute('style','position:fixed;top:0;left:0;opacity:0');document.body.appendChild(ta);ta.focus();ta.select();try{document.execCommand('copy');done();}catch(e){}ta.remove();});

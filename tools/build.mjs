@@ -157,7 +157,7 @@ textarea{width:100%;box-sizing:border-box;height:64px;background:#050b08;color:#
 details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:#a7f3d0}
 </style></head><body><div class="w">
 <h1>Get your card offers</h1>
-<p class="sub">Card Playbook can pull in every Amex, Chase and Capital One offer, plus Rakuten and Rove store rates, with one tap of a bookmark. It only <b>reads</b> the offers page you have open: it doesn't add offers, change your account, or send your info anywhere. Set it up once (about 2 minutes), then use it whenever you want fresh offers.</p>
+<p class="sub">Card Playbook can pull in every Amex, Chase and Capital One offer, plus Rakuten and Rove store rates, with one tap of a bookmark. On Amex and Chase it can also <b>add every offer to your card</b>. It works only on the page you have open and doesn't send your info anywhere. Set it up once (about 2 minutes), then use it whenever you want fresh offers.</p>
 
 <div class="c"><h2><i>1</i>Install the bookmark</h2>
 <h3>On iPhone or iPad (Safari)</h3><ol>
@@ -184,7 +184,9 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:#a7f3d0}
 <div class="c"><h2><i>3</i>Tap the bookmark</h2><ol>
 <li>With the offers page open, tap <b>Grab offers</b> (iPhone: book icon → Grab offers).</li>
 <li>A small panel appears and the page scrolls by itself: <b>"Reading offers… 57 of 148."</b> Don't touch the page for 20 to 40 seconds.</li>
-<li>When it says <b>"Found 148 Chase offers,"</b> tap <b>Copy for Card Playbook</b>.</li>
+<li><b>Amex and Chase:</b> the first time, tap <b>Add 3 to test</b>. If those three show as added on the page, tap <b>Add the other…</b>. After that it adds new offers by itself each time. Amex takes a few minutes for 100 offers and Chase a bit longer, so keep the page open and your screen on. Tap <b>Stop</b> any time.</li>
+<li>When it finishes, tap <b>Copy for Card Playbook</b>.</li>
+<li><b>Amex shows about 100 offers at a time.</b> If you had that many, reload the page and tap the bookmark again to check for more. Paste into Card Playbook after each round.</li>
 </ol></div>
 
 <div class="c"><h2><i>4</i>Paste into Card Playbook</h2><ol>
@@ -199,7 +201,7 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:#a7f3d0}
 <li><b>Count looks wrong:</b> tap <b>"Something off? Copy troubleshooting details"</b> on the panel and send it to whoever shared Card Playbook with you.</li>
 <li><b>Stopped working after a while:</b> banks redesign their sites. Come back here, copy the code again, and paste it over your bookmark's address to get the latest version.</li>
 </ul>
-<details><summary>Is this safe?</summary><p class="hint">The bookmark runs only on the page you're looking at, only when you tap it, and only reads the offers shown there. It can't see your password, doesn't click anything on your account, and the offers list goes only to your clipboard. You paste it into Card Playbook yourself, and it stays on your phone.</p></details>
+<details><summary>Is this safe?</summary><p class="hint">The bookmark runs only on the page you're looking at, only when you tap it. On Amex and Chase it presses each offer's own Add button and nothing else; on other sites it only reads. It doesn't see or save your password, and the offers list goes only to your clipboard. Chase offers can't be removed once added. Banks don't make or endorse this tool, and their terms may restrict automated clicking, so use it at your own discretion. You paste it into Card Playbook yourself, and it stays on your phone.</p></details>
 </div>
 </div><script>
 var href=${JSON.stringify(href)};

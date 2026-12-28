@@ -559,6 +559,23 @@ details.gd-s>summary::after{content:"";width:7px;height:7px;border:solid current
 details.gd-s[open]>summary::after{transform:rotate(-135deg)}
 .gd-b{padding:0 14px 12px;font-size:14px;line-height:1.55}.gd-b p{margin:0 0 8px}
 
+/* checklist, store lookup, trackers */
+.ap-row{display:flex;align-items:center;gap:13px;width:100%;text-align:left;font:inherit;color:var(--ink);background:none;border:0;border-top:1px solid var(--line);padding:12px 0;min-height:44px;cursor:pointer}
+.ap h2+.ap-row{border-top:0}
+.ap-row>span{flex:1;min-width:0}.ap-row b{display:block;font-weight:600}.ap-row small{display:block;color:#aebfb7;font-size:13.5px;margin-top:1px}
+.ap-row em{font-style:normal;color:#aebfb7;font-size:20px}
+.ap-ck{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;border:2px dashed rgba(236,212,154,.55)}
+.ap-row.ok .ap-ck{border:0;background:linear-gradient(135deg,#f1d79a,#b8913f);color:#0b1a14}
+.ap-ck svg{width:19px;height:19px;stroke-width:2.4}
+.st-in{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px}.st-in input{width:100%}
+.st-alt{margin-top:10px}.rk.st{cursor:default;align-items:flex-start}.rk.st.top .pc{color:#9ff5d0;font-size:18px}
+.st-o{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}.st-o .pill{white-space:normal;line-height:1.25}
+.ap-act{padding:12px 0;border-top:1px solid var(--line)}.ap-act>b{font-weight:600}.ap-act p{margin:4px 0 0;color:#aebfb7;font-size:14px}
+.ap-act a.btn{flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center}
+.card h2+.ap-act{border-top:0;padding-top:0}
+.ap-s{display:block;color:#aebfb7;font-size:12.5px}
+input[type=date]{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);color-scheme:dark;min-width:0}
+
 /* ---- Public app: card picker ---- */
 body.pk-open{overflow:hidden}
 .pk-ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
@@ -827,7 +844,7 @@ function migrate(d){
 var S = migrate(JSON.parse(document.getElementById('state').textContent));
 if (MODE === 'local') { try { var saved = localStorage.getItem(LS_KEY); if (saved) S = migrate(JSON.parse(saved)); } catch(e) {} mineLoad(); }
 // Things imported on this phone (portal rates, pasted offers) are also kept under their own key, so a sync from the Claude version can't wipe them.
-function mineSave(){ if (MODE!=='local') return; try{ var at=S.offersAt||{}; localStorage.setItem('cardplaybook-mine', JSON.stringify({portals:S.portals||{}, portalPay:S.portalPay, portalFold:S.portalFold, wrCredit:S.wrCredit, offersAt:at, offers:(S.offers||[]).filter(function(x){ return at[x.card]; })})); }catch(e){} }
+function mineSave(){ if (MODE!=='local') return; try{ var at=S.offersAt||{}; localStorage.setItem('cardplaybook-mine', JSON.stringify({auto:S.auto, portals:S.portals||{}, portalPay:S.portalPay, portalFold:S.portalFold, wrCredit:S.wrCredit, offersAt:at, offers:(S.offers||[]).filter(function(x){ return at[x.card]; })})); }catch(e){} }
 function mineLoad(){
   try{ var o=JSON.parse(localStorage.getItem('cardplaybook-mine')||'null'); if(!o) return;
     ['portalPay','portalFold','wrCredit'].forEach(function(k){ if(o[k]!=null && S[k]==null) S[k]=o[k]; });
@@ -835,9 +852,52 @@ function mineLoad(){
     var ra=S.offersAt||{}, oa=o.offersAt||{};
     Object.keys(oa).forEach(function(c){ if(!ra[c]||oa[c]>ra[c]){ S.offers=(S.offers||[]).filter(function(x){return x.card!==c;}).concat((o.offers||[]).filter(function(x){return x.card===c;})); ra[c]=oa[c]; } });
     S.offersAt=ra;
+    if (o.auto && (!S.auto || String(o.auto.at||'')>String(S.auto.at||''))) S.auto=o.auto;
   }catch(e){}
 }
 if (S.year !== Y) { S.year = Y; S.spent = {}; S.creditCount = {}; S.benefits = {}; S.reported = {}; }
+// ---- Things you check off or add yourself (kept with a timestamp so the nightly sync can't wipe them on the phone) ----
+S.auto=S.auto||{at:'',wb:[],rot:{},subs:[],nosub:{},cr:{},off:{}};
+['wb','subs'].forEach(function(k){ S.auto[k]=S.auto[k]||[]; }); ['rot','nosub','cr','off'].forEach(function(k){ S.auto[k]=S.auto[k]||{}; });
+function autoTouch(){ S.auto.at=new Date().toISOString(); }
+Object.keys(S.auto.cr).forEach(function(id){ var r=S.auto.cr[id]; if(!r||r.y!==Y) return; var fresh=(r.d||'').slice(0,7)===ymd(new Date()).slice(0,7); if(fresh||!S.credits[id]) S.credits[id]=r.p; S.creditCount=S.creditCount||{}; if(r.n!=null) S.creditCount[id]=fresh?r.n:Math.max(r.n,S.creditCount[id]||0); });
+Object.keys(S.auto.off).forEach(function(id){ S.subOff=S.subOff||{}; S.subOff[id]=S.auto.off[id]; });
+function autoCredit(id){ S.auto.cr[id]={p:S.credits[id]||null, n:(S.creditCount||{})[id]||0, y:Y, d:ymd(new Date())}; autoTouch(); }
+// ---- Rotating 5% categories: rates switch by themselves each quarter. Add new quarters here when issuers announce them. ----
+var ROT5={
+  disc:{name:'Discover', url:'https://www.discover.com/credit-cards/cash-back/cashback-calendar.html', q:{
+    '2026-Q4':{cats:['dining'], label:'restaurants, entertainment and utilities', other:'entertainment and utilities'},
+    '2027-Q1':{cats:['grocery'], label:'grocery stores, home improvement stores and department stores', other:'home improvement and department stores'}}},
+  cff:{name:'Chase', url:'https://www.chase.com', base:{dining:3}, q:{
+    '2026-Q4':{cats:['dining','grocery'], label:'restaurants, grocery stores and American Red Cross donations', other:'American Red Cross donations'},
+    '2027-Q1':{cats:['grocery','streaming'], label:'grocery stores and top streaming services', other:''}}}
+};
+function rotQ(add){ var d=new Date(Y, Math.floor(M/3)*3+3*(add||0), 1); return d.getFullYear()+'-Q'+(Math.floor(d.getMonth()/3)+1); }
+function rotSpan(q){ var i=+q.slice(-1)-1; return ['Jan–Mar','Apr–Jun','Jul–Sep','Oct–Dec'][i]+' '+q.slice(0,4); }
+function rotLeft(){ return Math.ceil((new Date(Y, Math.floor(M/3)*3+3, 1)-new Date())/864e5); }
+function rotCredit(id){ return id==='disc'?'disc-activate':id+'-0'; }
+function rotActive(id,q){ return !!S.auto.rot[id+':'+q] || S.credits[rotCredit(id)]===q; }
+function applyRotation(){
+  var q=rotQ(0);
+  S.cards.forEach(function(c){
+    var R=ROT5[c.id]; if(!R) return; var cur=R.q[q], tag=q+(cur?'':'?'); if(c.rotQ===tag) return;
+    c.rates=c.rates||{}; c.caps=c.caps||{}; c.notes=c.notes||{};
+    Object.keys(R.q).forEach(function(k){ R.q[k].cats.forEach(function(cat){
+      if(c.rates[cat]!==5) return;
+      if(R.base&&R.base[cat]) c.rates[cat]=R.base[cat]; else delete c.rates[cat];
+      delete c.caps[cat]; delete c.notes[cat];
+    }); });
+    if(cur){ cur.cats.forEach(function(cat){
+        c.rates[cat]=5; c.caps[cat]={limit:1500+Math.round(S.spent[c.id+':'+cat]||0), after:1};
+        c.notes[cat]='5% '+rotSpan(q)+' on up to $1,500 combined: '+cur.label+'.'+(cat==='grocery'?' Walmart and Target don\'t count.':'');
+      });
+      if(cur.other) c.notes.other='5% on '+cur.other+' ('+rotSpan(q)+', shares the $1,500 cap), after activating.'; else delete c.notes.other;
+    } else c.notes.other='This quarter\'s 5% categories aren\'t loaded yet. Check '+R.name+' and edit the card if needed.';
+    c.rotQ=tag;
+  });
+}
+applyRotation();
+Object.keys(ROT5).forEach(function(id){ if(S.auto.rot[id+':'+rotQ(0)]) S.credits[rotCredit(id)]=rotQ(0); });
 // ---- Updates found in Gmail by the scheduled sync (each applied once) ----
 var INBOX = {asOf:'', updates:[]};
 try { INBOX = JSON.parse((document.getElementById('inbox')||{}).textContent || '{}'); INBOX.updates = INBOX.updates || []; } catch(e) {}
@@ -1000,6 +1060,7 @@ function score(c, k){
   if (c.rent && rentDayToday()){ base*=2; detail.push('Rent Day: double points until 11:59 pm PT, up to 1,000 bonus points'); }
   var bonus = c.rent ? rentBonus() : 0;
   if (bonus){ var rb=rentBonusInfo(); detail.push('+'+fmtX(bonus)+' from rent tiers, only if you put '+money(rb.toGo)+' more on '+c.name+(rb.by?' by '+fmtDate(rb.by):' this statement')+'. That lifts rent to '+rb.rate+'x (+'+rb.gain.toLocaleString()+' pts). If you won\'t get there, this card earns 1x.'); }
+  if (ROT5[c.id] && base===5 && !rotActive(c.id,rotQ(0))) detail.push('Not activated yet: it earns 1% until you turn on this quarter\'s 5%');
   if (c.notes && c.notes[k]) detail.push(c.notes[k]); else if (PERK_NOTES[c.id] && PERK_NOTES[c.id][k]) detail.push(PERK_NOTES[c.id][k]);
   var pts = base + bonus, val = pts*cpp(c), pk = perkFor(c,k);
   return {ok:true, pts:pts, val:val, perk:pk?pk[0]:0, perkWhy:pk?pk[1]:'', rankVal:val+(pk?pk[0]:0), label: rateLabel(c, pts), detail: detail.join(' · '), capped:capped};
@@ -1011,9 +1072,9 @@ function ranked(k){
 
 function viewPick(){
   if (!S.cards.length) return '<div class="card"><h2>No cards yet</h2><p class="why">Add your cards on the Cards tab and this will pick the best one for each purchase.</p><div class="row"><button class="btn" data-act="add">Add a card</button></div></div>';
-  var h='<div class="card"><h2>What are you buying?</h2><div class="cats">';
+  var h=(cat?'':storeCard())+'<div class="card"><h2>What are you buying?</h2><div class="cats">';
   CATS.forEach(function(c){ var ic=CAT_ICON[c[0]]||CAT_ICON.other; h+='<button data-cat="'+c[0]+'" class="'+(cat===c[0]?'on':'')+'" style="--k:'+ic[0]+'"><i class="ci">'+svgI(ic[1])+'</i><b>'+c[1]+'</b><span>'+c[2]+'</span></button>';});
-  h+='</div></div>';
+  h+='</div></div>'+(cat?'':'<div id="ap-rot">'+rotCard()+'</div>'+checklistCard());
   if (cat){
     var list=ranked(cat), top=list[0];
     if (!top || !top.ok){ return h+'<div class="card"><h2>No eligible card</h2><p class="why">'+(cat==='rent'?'None of your cards earn on rent.':'None of your cards work here.')+'</p></div>'; }
@@ -1024,6 +1085,7 @@ function viewPick(){
     if (byPts && byPts.card.id!==top.card.id) h+='<p class="why"><b>Why not '+esc(byPts.card.name)+'?</b> It earns more ('+byPts.val.toFixed(1)+'% vs '+top.val.toFixed(1)+'%), but '+esc((top.perkWhy||'this card\'s benefits').replace(/^./,function(ch){return ch.toLowerCase();}))+(byPts.perk<0&&byPts.perkWhy?' and '+esc(byPts.card.name)+': '+esc(byPts.perkWhy.replace(/^./,function(ch){return ch.toLowerCase();})):'')+' is worth more on this purchase.</p>';
     if (top.detail) h+='<p class="why">'+esc(top.detail)+'</p>';
     if (fcOn() && FC_TIP[cat]) h+='<details class="perkd fctip"><summary class="perk fcp">'+svgI('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4"/>')+'<span>Stack with FoundersCard</span><span class="pkm">How</span></summary><div class="pki">'+esc(FC_TIP[cat])+'<span class="pks">Details in Wallet → Cards → Memberships.</span></div></details>';
+    if (cat!=='rent') wbOpen().forEach(function(b){ if (b.card!==top.card.id && score(cardById(b.card),cat).ok) h+='<div class="note">Consider '+esc(cardById(b.card).name)+' instead: '+money(b.need-wbSpent(b))+' left to spend by '+fmtDate(b.by)+' for its welcome bonus.</div>'; });
     h+='<div class="rank">';
     list.forEach(function(x){
       if (!x.ok){ h+='<div class="rk na"><div class="dot"></div><div class="nm"><b>'+esc(x.card.name)+'</b><small>'+esc(x.why)+'</small></div></div>'; return; }
@@ -1640,6 +1702,7 @@ function walletReviewBuild(){
 // ---- Wallet: add cards from the database, remove cards ----
 var WALLET_RM=false;
 function cardDBHydrate(){
+  applyRotation();
   var db=wrDB();
   S.cards.forEach(function(c){
     var x=db[c.id]; if(!x) return;
@@ -1704,6 +1767,218 @@ document.addEventListener('click',function(e){
     if(!S.cards.length) WALLET_RM=false;
     toast(card.name+' removed'); var y2=window.scrollY; changed(); window.scrollTo(0,y2);
   }
+}, true);
+
+// ---- Pay: look up a store and rank cards with your card offers counted ----
+var STORE_Q='', STORE_AMT='', STORE_PICK='', STORE_CAT='';
+var STORE_CATS=[[/costco/i,'costco'],[/chevron|shell\b|arco|76\b|exxon|mobil\b|valero|sunoco|citgo|circle k|speedway|supercharger|chargepoint|electrify|\bgas\b/i,'gas'],
+  [/safeway|trader joe|whole foods|sprouts|lucky|lunardi|kroger|albertsons|aldi|instacart|supermarket|grocer/i,'grocery'],
+  [/starbucks|dunkin|chipotle|mcdonald|doordash|uber eats|grubhub|restaurant|cafe|coffee|pizza|grill|taqueria|burger|bakery|sushi|\bbar\b/i,'dining'],
+  [/netflix|spotify|hulu|disney\+|hbo|paramount|peacock|youtube|sling|fubo/i,'streaming'],[/verizon|at&t|t-mobile|mint mobile|visible/i,'phone']];
+var STORE_OC={'Dining':'dining','Grocery':'grocery','Phone & internet':'phone'};
+function liveOffers(){ var t=todayStr(); return (S.offers||[]).filter(function(o){ return !o.used && (!o.ends||o.ends>=t) && cardById(o.card); }); }
+function storeCat(m){
+  for(var i=0;i<STORE_CATS.length;i++) if(STORE_CATS[i][0].test(m)) return STORE_CATS[i][1];
+  var tx=(S.txns||[]).filter(function(t){ return !t.x && pNorm(m).length>3 && pNorm(t.m).indexOf(pNorm(m))===0; })[0]; if(tx) return tx.cat;
+  var p=portalCatOf(m); if(p!=='other') return p;
+  var oc=offerCats({merchant:m})[0]; return (oc&&STORE_OC[oc[0]])||'other';
+}
+function offerWorth(o, amt){ // $ back from this offer on a purchase of amt; 0 when the minimum isn't met
+  if(o.spend && amt<+o.spend) return 0;
+  if(o.kind==='percent'){ var v=amt*(+o.pct||0)/100; return o.cap?Math.min(v,+o.cap):v; }
+  return offerValue(o);
+}
+function storeMatches(q){
+  var n=pNorm(q); if(n.length<2) return [];
+  var seen={}, out=[];
+  liveOffers().forEach(function(o){ var k=pNorm(o.merchant), i=k.indexOf(n); if(i<0||(i>0&&n.length<4)) return; if(!seen[k]){ seen[k]={k:k,name:o.merchant,r:k===n?0:i===0?1:2}; out.push(seen[k]); } });
+  return out.sort(function(a,b){ return a.r-b.r || a.name.length-b.name.length; });
+}
+function storeResults(){
+  var q=STORE_Q.trim(); if(pNorm(q).length<2) return '';
+  var ms=storeMatches(q), pick=ms.filter(function(m){return m.k===STORE_PICK;})[0] || (ms[0]&&ms[0].r<2?ms[0]:null);
+  var name=pick?pick.name:q, k=STORE_CAT||storeCat(name);
+  var offs=pick?liveOffers().filter(function(o){ return pNorm(o.merchant)===pick.k; }):[];
+  var amt=parseFloat(STORE_AMT); if(!(amt>0)) amt=Math.max(50, Math.max.apply(null,[0].concat(offs.map(function(o){return +o.spend||0;}))));
+  var list=ranked(k).filter(function(x){return x.ok;}).map(function(x){
+    var best=null, bv=-1; offs.forEach(function(o){ if(o.card!==x.card.id) return; var v=offerWorth(o,amt); if(v>bv){ bv=v; best=o; } });
+    var base=amt*x.val/100, lab=x.label, tier='';
+    if(x.card.rent && k!=='rent'){ // rent-tier points come in one step, so count them only if this purchase gets there
+      var rb=rentBonusInfo(), r1=rateOf(x.card,k)*(rentDayToday()?2:1), hit=rb.toGo>0&&amt>=rb.toGo; base=(amt*r1+(hit?rb.gain:0))*cpp(x.card)/100; lab=rateLabel(x.card,r1);
+      if(hit) tier='Reaches your next rent tier: +'+rb.gain.toLocaleString()+' points.'; }
+    return {x:x, o:best, ov:Math.max(0,bv), base:base, lab:lab, tier:tier, rank:base+amt*(x.perk||0)/100+Math.max(0,bv)};
+  }).sort(function(a,b){ return b.rank-a.rank; });
+  var h='';
+  var alt=ms.filter(function(m){return m!==pick;}).slice(0,5);
+  if(alt.length) h+='<div class="chips st-alt">'+alt.map(function(m){ return '<button class="chip" data-ap="stpick" data-v="'+esc(m.k)+'">'+esc(m.name)+'</button>'; }).join('')+'</div>';
+  h+='<label class="inline">'+esc(name)+' counts as<select id="stcat">'+SPEND_CATS.map(function(c){ return '<option value="'+c[0]+'"'+(c[0]===k?' selected':'')+'>'+esc(c[1])+'</option>'; }).join('')+'</select></label>';
+  if(!list.length) return h+'<p class="why">None of your cards work here.</p>';
+  h+='<p class="hint" style="margin:10px 0 0">What you\'d get back on '+money2x(amt)+(STORE_AMT?'':' (add an amount to change it)')+(offs.length?', card offers included':'. No card offers for this store')+'.</p><div class="rank" style="margin-top:6px">';
+  list.slice(0,4).forEach(function(r,i){
+    var o=r.o; h+='<div class="rk st'+(i?'':' top')+'"><div class="nm"><b>'+esc(r.x.card.name)+'</b><small>'+esc(r.lab)+(r.tier?' · '+esc(r.tier):'')+'</small>';
+    if(o){ var short=o.spend&&amt<+o.spend;
+      h+='<div class="st-o"><span class="pill'+(r.ov?' ok':'')+'">'+esc(offerText(o))+'</span>'+(o.added?'<span class="pill ok">Added</span>':'<button class="pill act" data-ap="stadd" data-v="'+esc(o.id)+'">Add in card app first · mark added</button>')+'</div>'+(short?'<small>Spend '+money2x(o.spend-amt)+' more to get this offer.</small>':''); }
+    h+='</div><div class="pc">'+money2x(r.base+r.ov)+'</div></div>';
+  });
+  return h+'</div>';
+}
+function money2x(n){ n=Math.round(n*100)/100; return '$'+(n%1?n.toFixed(2):n.toLocaleString()); }
+function storeCard(){
+  return '<div class="card"><h2>Know the store?</h2><div class="st-in"><input type="text" id="storeq" autocomplete="off" placeholder="Best Buy, Chevron…" aria-label="Store" value="'+esc(STORE_Q)+'"><input type="number" id="storeamt" inputmode="decimal" placeholder="$ amount" aria-label="Amount" value="'+esc(STORE_AMT)+'"></div><div id="storeres">'+storeResults()+'</div></div>';
+}
+function storeDraw(){ var r=document.getElementById('storeres'); if(r) r.innerHTML=storeResults(); }
+
+// ---- Quarterly 5% categories: reminder and check-off ----
+function rotTodo(){
+  var out=[]; S.cards.forEach(function(c){ var R=ROT5[c.id]; if(!R) return;
+    [0,1].forEach(function(n){ var q=rotQ(n), s=R.q[q]; if(!s || rotActive(c.id,q) || (n&&rotLeft()>31)) return; out.push({c:c,R:R,q:q,s:s,next:!!n}); }); });
+  return out;
+}
+function rotCard(){
+  var t=rotTodo(); if(!t.length) return '';
+  return '<div class="card"><h2>Turn on 5% categories</h2>'+t.map(function(x){
+    return '<div class="ap-act"><b>'+esc(x.c.name)+' · '+rotSpan(x.q)+'</b><p>5% back at '+esc(x.s.label)+', up to $1,500. '+(x.next?'Starts '+fmtDate(ymd(new Date(Y,Math.floor(M/3)*3+3,1)))+'; you can activate now.':rotLeft()+' day'+(rotLeft()===1?'':'s')+' left this quarter. Without activating you earn 1%.')+'</p><div class="row"><a class="btn" href="'+x.R.url+'" target="_blank" rel="noopener">Activate at '+esc(x.R.name)+'</a><button class="btn ghost" data-ap="rot" data-v="'+x.c.id+':'+x.q+'">I activated it</button></div></div>';
+  }).join('')+'</div>';
+}
+
+// ---- Welcome bonuses: progress toward the spending requirement ----
+var WB_FORM=false, WB_DIRTY=false;
+function wbCollect(){ // keep our own list of purchases per bonus: the synced list only goes back about 45 days
+  var gone={}; (S.txns||[]).forEach(function(t){ if(t.x) gone[t.id]=1; });
+  S.auto.wb.forEach(function(b){ b.tx=b.tx||{};
+    (INBOX.updates||[]).filter(function(u){return u.type==='txn';}).concat(S.txns||[]).forEach(function(t){
+      if(t.card!==b.card || !t.date || t.date<b.from || t.date>b.by) return;
+      if(gone[t.id]){ if(b.tx[t.id]!=null){ delete b.tx[t.id]; WB_DIRTY=true; } return; }
+      if(b.tx[t.id]==null && +t.amt>0){ b.tx[t.id]=+t.amt; if(!b.done) WB_DIRTY=true; }
+    }); });
+}
+function wbSpent(b){ var s=+b.had||0; Object.keys(b.tx||{}).forEach(function(k){ s+=b.tx[k]; }); return Math.max(0,s); }
+function wbOpen(){ var t=todayStr(); return S.auto.wb.filter(function(b){ return !b.done && cardById(b.card) && b.by>=t && wbSpent(b)<b.need; }); }
+function wbCard(){
+  wbCollect();
+  var l=S.auto.wb.filter(function(b){return cardById(b.card);}), op=wbOpen();
+  var h='<details class="card more ap-d" id="ap-wb"'+(WB_FORM||op.length?' open':'')+'><summary>Welcome bonuses<span class="sumr">'+(op.length?money(op[0].need-wbSpent(op[0]))+' to go':l.length?l.length+' tracked':'none tracked')+'</span></summary>';
+  l.forEach(function(b){
+    var sp=wbSpent(b), left=b.need-sp, d=daysLeft(b.by), late=b.by<todayStr();
+    h+='<div class="ap-act"><b>'+esc(cardById(b.card).name)+(b.what?' · '+esc(b.what):'')+'</b>'+meter('Spent since '+fmtDate(b.from),sp,b.need).replace('bar warn','bar');
+    h+='<p>'+(b.done?'Bonus received.':left<=0?'Requirement met. The bonus usually posts after your statement closes.':late?'The deadline was '+fmtDate(b.by)+', '+money(left)+' short.':money(left)+' to go by '+fmtDate(b.by)+', about '+money(left/Math.max(1,d/7))+' a week.')+'</p>';
+    if(!b.done) h+='<label class="inline">Correct the total<input type="number" inputmode="decimal" data-wbfix="'+b.id+'" placeholder="'+Math.round(sp)+'"></label>';
+    h+='<div class="row">'+(!b.done?'<button class="mini" data-ap="wbdone" data-v="'+b.id+'">Bonus received</button>':'')+'<button class="mini x" data-ap="wbdel" data-v="'+b.id+'">Remove</button></div></div>';
+  });
+  if(WB_FORM){
+    h+='<div class="ap-act"><label class="inline">Card<select id="wb-card">'+S.cards.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+'</option>';}).join('')+'</select></label>'
+      +'<label class="inline">Spend required<input type="number" inputmode="numeric" id="wb-need" placeholder="4000"></label>'
+      +'<label class="inline">Bonus<input type="text" id="wb-what" placeholder="60,000 points" maxlength="40"></label>'
+      +'<label class="inline">Card opened<input type="date" id="wb-from" value="'+todayStr()+'"></label>'
+      +'<label class="inline">Spend by<input type="date" id="wb-by"></label>'
+      +'<label class="inline">Spent before today<input type="number" inputmode="decimal" id="wb-had" placeholder="Leave blank to use synced"></label>'
+      +'<div class="row"><button class="btn" data-ap="wbsave" style="flex:1">Save</button><button class="btn ghost" data-ap="wbcancel">Cancel</button></div></div>';
+  } else h+='<div class="row"><button class="btn ghost" data-ap="wbnew" style="flex:1">+ Track a welcome bonus</button></div><p class="hint">Counts synced purchases and anything you log on the Pay tab.</p>';
+  return h+'</details>';
+}
+
+// ---- Recurring charges: tracked subscriptions plus likely ones found in synced purchases ----
+var SUB_RX=/onstar|netflix|spotify|hulu|disney ?\+|\bhbo|peacock|paramount|youtube|google one|icloud|dropbox|audible|siriusxm|adobe|microsoft 365|playstation plus|xbox game pass|nintendo switch online|patreon|chatgpt|openai|claude|anthropic|planet fitness|equinox|24 hour fitness|classpass|peloton|dashpass|uber one|walmart\+|instacart\+|ring protect|strava|duolingo/i;
+function allSubs(){ return (S.subs||[]).concat(S.auto.subs); }
+function subsMonthly(){ var off=S.subOff||{}, t=todayStr(); return allSubs().reduce(function(s,x){ return off[x.id]||(x.freeUntil&&x.freeUntil>t)?s:s+(x.per==='year'?x.amt/12:x.amt); },0); }
+function subNext(x){ if(!x.next) return ''; var t=todayStr(), p=x.next.split('-').map(Number), n=x.next, i=0; while(n<t && i<400){ i++; n=x.per==='year'?ymd(closeIn(p[0]+i,p[1]-1,p[2])):ymd(closeIn(p[0],p[1]-1+i,p[2])); } return n; }
+function subLast(x){ return (S.txns||[]).filter(function(t){ return !t.x && Math.abs(t.amt-x.amt)<=Math.max(.02,x.amt*.05) && pMatch(t.m,x.name.replace(/ charge$/i,'')); })[0]; }
+function subsFound(){
+  var by={}, out=[];
+  (S.txns||[]).forEach(function(t){ if(!t.x) (by[pNorm(t.m)]=by[pNorm(t.m)]||[]).push(t); });
+  Object.keys(by).forEach(function(k){
+    if(S.auto.nosub[k]) return; var l=by[k], hit=null;
+    if(allSubs().some(function(x){ return l.some(function(t){ return Math.abs(t.amt-x.amt)<=Math.max(.02,x.amt*.05) && pMatch(t.m,x.name.replace(/ charge$/i,'')); }); })) return;
+    l.forEach(function(a){ l.forEach(function(b){ if(hit||a===b) return; var d=(new Date(a.date)-new Date(b.date))/864e5; if(d>=26&&d<=35&&Math.abs(a.amt-b.amt)<=a.amt*.05) hit='Charged about a month apart'; }); });
+    if(!hit && SUB_RX.test(l[0].m)) hit='Usually a subscription';
+    if(hit) out.push({k:k,t:l[0],why:hit});
+  });
+  return out;
+}
+function recurCard(){
+  var off=S.subOff||{}, l=allSubs().filter(function(x){return !off[x.id];}), f=subsFound();
+  if(!l.length&&!f.length&&!(S.txns||[]).length) return '';
+  var h='<details class="card more ap-d" id="ap-rec"><summary>Recurring charges<span class="sumr">'+(f.length?f.length+' to review':money(subsMonthly())+'/mo')+'</span></summary>';
+  f.forEach(function(x){ var c=cardById(x.t.card);
+    h+='<div class="ap-act"><b>'+esc(x.t.m)+' · '+money2x(x.t.amt)+'</b><p>'+x.why+'. '+esc(c?c.name:'')+', '+fmtDate(x.t.date)+'.</p><div class="row"><button class="mini" data-ap="submo" data-v="'+esc(x.k)+'">Monthly</button><button class="mini" data-ap="subyr" data-v="'+esc(x.k)+'">Yearly</button><button class="mini x" data-ap="subno" data-v="'+esc(x.k)+'">Not recurring</button></div></div>'; });
+  l.sort(function(a,b){ return (subNext(a)||'9999')<(subNext(b)||'9999')?-1:1; }).forEach(function(x){
+    var last=subLast(x), c=cardById(last?last.card:x.card), n=subNext(x);
+    h+='<div class="line"><span>'+esc(x.name)+'<small class="ap-s">'+[c?esc(c.name):'', last?'charged '+fmtDate(last.date):'', n?'next '+fmtDate(n)+(n.slice(0,4)!==String(Y)?', '+n.slice(0,4):''):''].filter(Boolean).join(' · ')+'</small></span><b>'+money2x(x.amt)+(x.per==='year'?'/yr':'/mo')+'</b></div>'; });
+  return h+'<p class="hint">Found in your email and synced purchases.</p></details>';
+}
+
+// ---- Offers waiting to be added, one bank at a time ----
+var OFFER_URL={amex:'https://www.americanexpress.com',chase:'https://www.chase.com',c1:'https://capitaloneoffers.com',citi:'https://www.citi.com'};
+function offersWaiting(){
+  return S.cards.map(function(c){ var l=liveOffers().filter(function(o){return o.card===c.id&&!o.added;}); return {c:c,l:l}; }).filter(function(x){return x.l.length;}).sort(function(a,b){return b.l.length-a.l.length;});
+}
+function waitingCard(){
+  var w=offersWaiting(); if(!w.length) return '';
+  var shops={}; (S.txns||[]).forEach(function(t){ if(!t.x) shops[pNorm(t.m)]=1; }); shops=Object.keys(shops).filter(function(k){return k.length>3;});
+  var h='<details class="card more ap-d" id="ap-wait"><summary>Offers to add<span class="sumr">'+w.reduce(function(s,x){return s+x.l.length;},0)+' waiting</span></summary>';
+  w.forEach(function(x){
+    var mine=x.l.filter(function(o){ var m=pNorm(o.merchant); return m.length>3&&shops.some(function(s){ return s===m||(m.length>5&&s.indexOf(m)===0); }); });
+    var top=(mine.length?mine:x.l.slice().sort(function(a,b){return offerValue(b)-offerValue(a);})).slice(0,3), u=OFFER_URL[issuerOf(x.c)];
+    h+='<div class="ap-act"><b>'+esc(x.c.name)+' · '+x.l.length+' offer'+(x.l.length===1?'':'s')+'</b><p>'+(mine.length?'Places you shop: ':'Biggest: ')+top.map(function(o){return esc(o.merchant)+' ('+esc(offerText(o))+')';}).join(', ')+'.</p><div class="row">'+(u?'<a class="mini" href="'+u+'" target="_blank" rel="noopener">Open bank site</a>':'')+'<button class="mini" data-ap="addall" data-v="'+x.c.id+'">I added them all</button></div></div>';
+  });
+  return h+'<p class="hint">Offers only pay out if you add them before you buy. On Amex and Chase, the <a class="link" href="'+GRAB_URL+'" target="_blank" rel="noopener">Grab offers bookmark</a> adds them for you.</p></details>';
+}
+
+// ---- Checklist: the six things the app keeps up for you ----
+function apRow(ok,title,sub,go){ return '<button class="ap-row'+(ok?' ok':'')+'" data-ap="go" data-v="'+go+'"><i class="ap-ck" aria-hidden="true">'+(ok?svgI('<path d="m6 12.5 4 4 8-9"/>'):'')+'</i><span><b>'+title+'</b><small>'+sub+'</small></span><em aria-hidden="true">›</em></button>'; }
+function checklistCard(){
+  cardDBHydrate(); wbCollect();
+  var lo=liveOffers(), wait=lo.filter(function(o){return !o.added;}).length;
+  var tot=0,left=0; CREDITS.forEach(function(cr){ if(!cr.amt||!cardById(cr.card)) return; tot++; if(S.credits[cr.id]!==periods[cr.per]) left+=cr.amt; });
+  var rot=S.cards.filter(function(c){return ROT5[c.id];}), todo=rotTodo(), unk=rot.some(function(c){return !ROT5[c.id].q[rotQ(0)];}), wb=wbOpen(), found=subsFound().length;
+  var age=INBOX.asOf?Math.floor((new Date()-new Date(INBOX.asOf+'T12:00:00'))/864e5):null, gm=S.gmail&&S.gmail.last;
+  var rows=[
+    apRow(lo.length&&!wait,'Card offers',!lo.length?'Bring in your bank\'s offers':wait?wait+' of '+lo.length+' still need adding at your bank':'All '+lo.length+' added','offers'),
+    apRow(true,'Credits and benefits',!tot?'No credits on your cards':left?money(left)+' not checked off yet':'All used for now','credits'),
+    apRow(true,'Best card, offers included',lo.length?'Type a store above to compare':'Works better once offers are in','store'),
+    rot.length?apRow(!todo.length&&!unk,'5% categories',!todo.length&&unk?rotSpan(rotQ(0))+' categories not loaded yet':todo.length?'Activate '+todo.map(function(x){return rotSpan(x.q);}).filter(function(x,i,a){return a.indexOf(x)===i;}).join(' and '):'Activated','rot'):'',
+    apRow(!found,'Bonuses, recurring charges, card value',[wb.length?money(wb[0].need-wbSpent(wb[0]))+' to go on '+esc(cardById(wb[0].card).name):'',found?found+' charge'+(found===1?'':'s')+' to review':money(subsMonthly())+'/mo recurring'].filter(Boolean).join(' · '),'cards'),
+    apRow((age!=null&&age<=2)||!!gm,'Background sync',age!=null?'Gmail checked '+fmtDate(INBOX.asOf):gm?'Gmail connected':'Connect Gmail in Settings','sync')
+  ];
+  return '<div class="card ap"><h2>Your checklist</h2>'+rows.join('')+'</div>';
+}
+
+document.addEventListener('input',function(e){
+  if(e.target.id==='storeq'){ STORE_Q=e.target.value; STORE_PICK=''; STORE_CAT=''; storeDraw(); }
+  else if(e.target.id==='storeamt'){ STORE_AMT=e.target.value; storeDraw(); }
+});
+document.addEventListener('change',function(e){
+  var t=e.target; if(t.id==='stcat'){ STORE_CAT=t.value; storeDraw(); return; }
+  if(t.dataset&&t.dataset.wbfix){ var b=S.auto.wb.filter(function(x){return x.id===t.dataset.wbfix;})[0], v=parseFloat(t.value); if(b&&v>=0){ b.had=(+b.had||0)+v-((+b.had||0)+Object.keys(b.tx||{}).reduce(function(s,k){return s+b.tx[k];},0)); apSave(); } }
+});
+function apSave(){ autoTouch(); var y=window.scrollY; changed(); window.scrollTo(0,y); }
+function offerTouch(card){ S.offersAt=S.offersAt||{}; S.offersAt[card]=new Date().toISOString(); }
+document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('[data-ap]'); if(!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  var a=b.dataset.ap, v=b.dataset.v, y=window.scrollY;
+  function show(id){ var el=document.getElementById(id); if(el){ if(el.tagName==='DETAILS') el.open=true; el.scrollIntoView({block:'center'}); } }
+  if(a==='go'){
+    if(v==='store'){ var s=document.getElementById('storeq'); if(s) s.focus(); return; }
+    if(v==='rot'){ if(document.getElementById('ap-rot')) show('ap-rot'); else { tab='credits'; render(); } return; }
+    tab=v; render(); window.scrollTo(0,0); if(v==='offers') show('ap-wait'); if(v==='cards') show(subsFound().length?'ap-rec':'ap-wb'); return;
+  }
+  if(a==='stpick'){ STORE_PICK=v; STORE_CAT=''; storeDraw(); return; }
+  if(a==='stadd'){ var o=(S.offers||[]).filter(function(x){return x.id===v;})[0]; if(o){ o.added=true; offerTouch(o.card); toast('Marked added'); apSave(); } return; }
+  if(a==='addall'){ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to confirm'; return; } liveOffers().forEach(function(x){ if(x.card===v) x.added=true; }); offerTouch(v); toast('Marked added'); apSave(); return; }
+  if(a==='rot'){ S.auto.rot[v]=1; var p=v.split(':'); if(p[1]===rotQ(0)){ S.credits[rotCredit(p[0])]=p[1]; autoCredit(rotCredit(p[0])); } toast('Activated'); apSave(); return; }
+  if(a==='wbnew'||a==='wbcancel'){ WB_FORM=a==='wbnew'; render(); window.scrollTo(0,y); show('ap-wb'); return; }
+  if(a==='wbsave'){
+    var g=function(i){ return (document.getElementById(i)||{}).value||''; }, need=parseFloat(g('wb-need')), from=g('wb-from'), by=g('wb-by');
+    if(!(need>0)){ toast('Enter the spend required'); return; } if(!from||!by||by<=from){ toast('Check the two dates'); return; }
+    var n={id:'w'+Date.now().toString(36), card:g('wb-card'), need:need, what:g('wb-what').trim(), from:from, by:by, had:0, tx:{}}; S.auto.wb.push(n);
+    wbCollect(); var had=parseFloat(g('wb-had')); if(had>=0){ var t0=todayStr(), dates={}; (INBOX.updates||[]).concat(S.txns||[]).forEach(function(t){ dates[t.id]=t.date; }); Object.keys(n.tx).forEach(function(k){ if(dates[k]<t0) had-=n.tx[k]; }); n.had=had; }
+    WB_FORM=false; toast('Tracking it'); apSave(); return;
+  }
+  if(a==='wbdone'){ S.auto.wb.forEach(function(x){ if(x.id===v) x.done=true; }); apSave(); return; }
+  if(a==='wbdel'){ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Remove?'; return; } S.auto.wb=S.auto.wb.filter(function(x){return x.id!==v;}); apSave(); return; }
+  if(a==='submo'||a==='subyr'){ var f=subsFound().filter(function(x){return x.k===v;})[0]; if(f){ var per=a==='subyr'?'year':'month'; S.auto.subs.push({id:'s'+hashStr(v), name:f.t.m, amt:f.t.amt, per:per, card:f.t.card, next:f.t.date, action:'Tracked', note:'Added from your purchases.'}); toast('Tracking '+f.t.m); apSave(); show('ap-rec'); } return; }
+  if(a==='subno'){ S.auto.nosub[v]=1; apSave(); show('ap-rec'); }
 }, true);
 
 // ---- Shopping portals (Rakuten, Rove): boosted store rates, read by the Grab offers bookmark ----
@@ -1811,9 +2086,9 @@ function isPublic(){ return typeof PUBLIC!=='undefined' && PUBLIC; }
 function howtoTopics(){
   var pub=isPublic(), G=typeof GRAB_URL!=='undefined'?GRAB_URL:'#';
   var t=[
-    ['pick','Pay: at the register','<p>Tap what you\'re buying and use the card at the top. Rankings count earning rates <b>and</b> benefits like primary rental car coverage, trip delay insurance, phone protection and foreign transaction fees.</p><p>Tap <b>Details</b> on any card to see the math, or read "Why not…" under the top pick.</p>'],
+    ['pick','Pay: at the register','<p>Tap what you\'re buying and use the card at the top. Rankings count earning rates <b>and</b> benefits like primary rental car coverage, trip delay insurance, phone protection and foreign transaction fees.</p><p>Know the store? Type it under <b>Know the store?</b> to compare cards with your card offers counted. <b>Your checklist</b> shows a gold check for what\'s handled and an empty circle for what needs you.</p>'],
     ['travel','Travel: booking a trip','<p>Fill in from, to, dates, cabin and stops, then search. You\'ll see paying cash with your best card, booking through a card\'s travel site, and transferring points to an airline, ranked by real cost.</p><p>Award prices are estimates. Find the actual seat on the airline\'s site before transferring points, because transfers can\'t be undone.</p>'],
-    ['offers','Offers: card-linked deals','<p>Install the <a class="link" href="'+G+'" target="_blank" rel="noopener">Grab offers bookmark</a> once. On your bank\'s offers page (in Safari, not the bank\'s app), tap it, tap <b>Copy for Card Playbook</b>, then in Offers tap <b>Paste offers from your bank</b>.</p><p>Do it about once a week per card. Offers still have to be added to your card in the bank\'s app before you buy. <b>Email deals</b> collects promo codes and points offers from your inbox.</p>'],
+    ['offers','Offers: card-linked deals','<p>Install the <a class="link" href="'+G+'" target="_blank" rel="noopener">Grab offers bookmark</a> once. On your bank\'s offers page (in Safari, not the bank\'s app), tap it, tap <b>Copy for Card Playbook</b>, then in Offers tap <b>Paste offers from your bank</b>.</p><p>Do it about once a week per card. On Amex and Chase the bookmark also adds every offer to your card. The first time, it adds 3 as a test and asks before adding the rest. For other banks, add offers in the bank\'s app before you buy. <b>Email deals</b> collects promo codes and points offers from your inbox.</p>'],
     ['portals','Shopping portals: Rakuten and Rove','<p>Tap the same bookmark on Rakuten\'s <b>Double Cash Back</b> page or Rove\'s shopping page, then paste in Offers. The <b>Shopping portals</b> list shows the best stores, the card to pay with, and the total you\'d earn.</p><p>To max out a purchase: open the store through the portal, add any card offer for that store, then pay with the card shown. All three stack. Boosted rates change every few days, so grab again before a big purchase.</p>'],
     ['wallet','Wallet: cards, credits and points','<p><b>Cards</b> shows what each card has earned this year against its fee. Use <b>+ Add a card</b> to pick from the card list and <b>Remove a card</b> to take one off. <b>Edit</b> fixes rates, caps, fees and rotating 5% categories.</p><p><b>Credits</b> lists every statement credit; tap one when used. Checks clear on their own when the period resets.</p><p><b>Points</b> holds your balances, live transfer bonuses and where each currency transfers.</p>'],
     ['purchases','Purchases and due dates','<p>'+(pub?'Connect Gmail in Settings and turn on $0 purchase alerts in each card\'s app. Purchases from those emails are logged for you.':'Purchases are read from your card\'s alert emails every evening. Turn on email alerts for every purchase ($0 minimum) in each card\'s app.')+' Open <b>Recent purchases</b> on the Cards page to fix a category or remove a refund.</p><p><b>Due dates</b> sorts your cards by next statement close. The balance on the closing date is what gets reported, so pay down a few days before it to keep utilization low.</p>'],
@@ -2147,7 +2422,7 @@ function walletSummary(){
 }
 function viewCards(){
   cardDBHydrate();
-  var h=walletBar()+walletSummary()+'<div class="stack2">'+statementCard()+txCard()+'</div>';
+  var h=walletBar()+walletSummary()+'<div class="stack2">'+statementCard()+txCard()+wbCard()+recurCard()+'</div>';
   S.cards.forEach(function(c){
     h+='<div class="card cwrap">'+cardFace(c);
     Object.keys(c.caps||{}).forEach(function(k){
@@ -2387,7 +2662,7 @@ function viewOffers(){
   h+='<div class="card hero"><h2>'+(OFFER_CARD?esc((cardById(OFFER_CARD)||{}).name||'Card')+' offers':'Your offers')+'</h2><div class="big">'+money(total)+' <span class="sub">possible across '+live.length+' offer'+(live.length===1?'':'s')+'</span></div>';
   var nNew=live.filter(function(o){ return isNew('offers',o.id); }).length;
   if (nNew) h+='<div class="note new">'+rdot()+' '+nNew+' new offer'+(nNew===1?'':'s')+' since you last looked, listed first.</div>';
-  if (notAdded) h+='<div class="note">'+notAdded+' not added to a card yet. Add them in the card\'s app before you buy.</div>';
+  
   h+=(!(S.offers||[]).length?offersTutorial():'')+offerPasteBlock()+'<details class="more"><summary>More ways to add offers</summary>';
   if (SAMPLE) {
     h+='<p class="why" style="margin:0 0 10px">Screenshot the offers list in your card\'s app (Amex Offers, Chase Offers, Capital One Offers, Bilt) and upload it, or screen-record yourself scrolling through the whole list and upload the video. Claude reads the offers and adds them here.</p>';
@@ -2399,7 +2674,7 @@ function viewOffers(){
   h+='<div class="toolbar"><div class="search">'+svgI('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>')+'<input type="search" id="offerq" autocomplete="off" placeholder="Search stores or categories" value="'+esc(OFFER_Q)+'"></div>';
   if (cardsWith.length) h+='<div class="chips">'+chip('','All',allCount)+cardsWith.map(function(cd){ return chip(cd.id, cd.name, counts[cd.id]); }).join('')+'</div>';
   h+='<div id="offerqn" class="hint" style="margin:2px 4px 0;min-height:0"></div></div>';
-  h+=portalCard();
+  h+=waitingCard()+portalCard();
   if (!live.length) h+='<div class="card"><p class="why" style="margin:0">No active offers yet.</p></div>';
   else h+='<div class="card list">';
   live.forEach(function(o,i){
@@ -2810,6 +3085,7 @@ function logAmount(){
   var c=cardById(selCard); if(!c) return;
   var key=c.id+':'+cat; S.spent[key]=(S.spent[key]||0)+v;
   if (c.rent){ S.bilt.spend+=v; S.bilt.txns+=1; if (rentDayToday()) S.bilt.rdSpend=(S.bilt.rdSpend||0)+v; }
+  wbOpen().forEach(function(b){ if(b.card===c.id){ b.had=(+b.had||0)+v; autoTouch(); } });
   toast('Logged '+money(v)+' on '+c.name);
   changed();
 }
@@ -2857,7 +3133,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.navpos){ S.navPos=b.dataset.navpos; if (NAV_MODE==='topfallback') NAV_MODE=''; NAV_OK=false; changed(); return; }
   if(b.dataset.tset){ var tqq=readTripForm(), pr=b.dataset.tset.split(':'); tqq[pr[0]]=pr[1]; render(); return; }
   if(b.dataset.trip){ var ti=+b.dataset.trip, tr=S.trips.splice(ti,1)[0]; S.trips.unshift(tr); S.tripQ=JSON.parse(JSON.stringify(tr.q)); changed(); window.scrollTo(0,0); return; }
-  if(b.dataset.cc){ var ccr=CREDITS.filter(function(x){return x.id===b.dataset.cc;})[0]; S.creditCount=S.creditCount||{}; var nn=(S.creditCount[ccr.id]||0)+Number(b.dataset.d); S.creditCount[ccr.id]=Math.max(0,Math.min(PER_YEAR[ccr.per]||1,nn)); var cy=window.scrollY; changed(); window.scrollTo(0,cy); return; }
+  if(b.dataset.cc){ var ccr=CREDITS.filter(function(x){return x.id===b.dataset.cc;})[0]; S.creditCount=S.creditCount||{}; var nn=(S.creditCount[ccr.id]||0)+Number(b.dataset.d); S.creditCount[ccr.id]=Math.max(0,Math.min(PER_YEAR[ccr.per]||1,nn)); autoCredit(ccr.id); var cy=window.scrollY; changed(); window.scrollTo(0,cy); return; }
   if(b.dataset.ben){ S.benefits=S.benefits||{}; S.benefits[b.dataset.ben]=!S.benefits[b.dataset.ben]; var by=window.scrollY; changed(); window.scrollTo(0,by); return; }
   if(b.dataset.copy){ var cc=b.dataset.copy; try{ navigator.clipboard.writeText(cc).then(function(){toast('Copied '+cc);},function(){toast('Code: '+cc);}); }catch(err){ toast('Code: '+cc); } return; }
   if(b.dataset.edone){ S.emailDone=S.emailDone||{}; S.emailDone[b.dataset.edone]=1; var ey=window.scrollY; changed(); window.scrollTo(0,ey); return; }
@@ -2866,6 +3142,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.ofc!==undefined){ OFFER_CARD=b.dataset.ofc; render(); return; }
   if(b.dataset.offer){
     var oi=S.offers.findIndex(function(o){return o.id===b.dataset.oid;}); if(oi<0) return;
+    offerTouch(S.offers[oi].card);
     if(b.dataset.offer==='added') S.offers[oi].added=true;
     else if(b.dataset.offer==='used'){ S.offers[oi].used=true; toast('Marked used'); }
     else if(b.dataset.offer==='del'){ if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Delete?';return;} S.offers.splice(oi,1); }
@@ -2894,6 +3171,8 @@ document.addEventListener('click',function(e){
     S.credits[cr.id] = wasOn ? null : periods[cr.per];
     // Keep the card value tracker's yearly count in step with the Credits tab.
     if (cr.amt){ S.creditCount=S.creditCount||{}; var cn=(S.creditCount[cr.id]||0)+(wasOn?-1:1); S.creditCount[cr.id]=Math.max(0,Math.min(PER_YEAR[cr.per]||1,cn)); }
+    if (cr.id===rotCredit(cr.card) && ROT5[cr.card]){ if (wasOn) delete S.auto.rot[cr.card+':'+rotQ(0)]; else S.auto.rot[cr.card+':'+rotQ(0)]=1; }
+    autoCredit(cr.id);
     changed();
   }
   else {
@@ -2928,7 +3207,7 @@ document.addEventListener('click',function(e){
         return;
       }
       var newT = d._incomingT; delete d._incomingT; var gotT = MODE==='local' && adoptTransfers(newT);
-      S=d; if (S.year !== Y) { S.year=Y; S.spent={}; S.creditCount={}; S.benefits={}; S.reported={}; }
+      var keepAuto=S.auto; S=d; S.auto=S.auto||keepAuto; if (S.year !== Y) { S.year=Y; S.spent={}; S.creditCount={}; S.benefits={}; S.reported={}; }
       if (gotT) toast('Imported · bonuses updated to '+asOfLabel());
       tab='pick'; cat=null; toast('Imported'); changed();
     }
@@ -2936,7 +3215,7 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
-  if(t.dataset && t.dataset.suboff){ S.subOff=S.subOff||{}; S.subOff[t.dataset.suboff]=t.checked; var sy2=window.scrollY; changed(); window.scrollTo(0,sy2); return; }
+  if(t.dataset && t.dataset.suboff){ S.subOff=S.subOff||{}; S.subOff[t.dataset.suboff]=t.checked; S.auto.off[t.dataset.suboff]=t.checked; autoTouch(); var sy2=window.scrollY; changed(); window.scrollTo(0,sy2); return; }
   if(t.id==='takehome'){var tv=parseFloat(t.value); if(tv>0){S.takeHome=tv;changed();}}
   if(t.id==='k457'){var kv=parseFloat(t.value); if(kv>=0){S.k457=kv;changed();}}
   if(t.id==='paychecks'){S.paychecks=parseInt(t.value,10)||26;changed();}
@@ -3000,7 +3279,7 @@ function offerPasteBlock(){
     var p=OP.p, g=opGuess(p), n=p.offers.length, na=p.offers.filter(function(o){return o.added;}).length;
     h+='<div class="note ok">Found '+n+' '+(ISS_LABEL[p.iss]||'')+' offer'+(n===1?'':'s')+' ('+na+' on your card)'+(p.cardHint?' from '+esc(p.cardHint):'')+'.</div>';
     h+='<label class="inline">These are for<select id="opcard">'+S.cards.map(function(c){ return '<option value="'+c.id+'"'+(c.id===g?' selected':'')+'>'+esc(c.name)+'</option>'; }).join('')+'</select></label>';
-    h+='<p class="hint" style="margin:6px 0 0">This replaces that card\'s offer list, so expired offers drop off. Offers you marked used stay that way.</p>';
+    h+='<p class="hint" style="margin:6px 0 0">This replaces that card\'s offer list, so expired offers drop off. Used offers stay marked, and added Amex offers are kept.</p>';
     h+='<div class="row"><button class="btn" data-act="opimport" style="flex:1">Import offers</button><button class="btn ghost" data-act="opcancel">Cancel</button></div>';
   } else {
     h+='<div class="row"><button class="btn" data-act="opaste" style="flex:1">Paste offers from your bank</button></div>';
@@ -3022,6 +3301,12 @@ function opImport(){
     if (o.added) x.added=true;
     return x;
   });
+  // Amex hides offers once they're added (its list stops at 100), so keep the added ones it no longer shows until they end, or 60 days if no end date is known.
+  if (issuerOf(cardById(card)||{})==='amex'){
+    var td=todayStr(), ids={}, cut=ymd(new Date(Date.now()-60*864e5)); add.forEach(function(o){ ids[o.id]=1; if(o.added) o.seen=td; });
+    var key=function(o){ return pNorm(o.merchant)+'|'+(o.amount||o.pct||o.note||''); }, ks={}; add.forEach(function(o){ ks[key(o)]=1; });
+    S.offers.forEach(function(o){ if(o.card!==card||o.used||!o.added||ids[o.id]||ks[key(o)]) return; if(!o.seen) o.seen=td; if(o.ends?o.ends>=td:o.seen>=cut) keep.push(o); });
+  }
   S.offers=keep.concat(add); S.offersAt=S.offersAt||{}; S.offersAt[card]=new Date().toISOString();
   var name=(cardById(card)||{}).name||'your card';
   OP.p=null; OP.txt=false; OP.msg='';
@@ -3282,11 +3567,12 @@ viewSuggestions=publicSuggestions;
 
 render();
 if (restoreY) { window.scrollTo(0, restoreY); setTimeout(function(){ window.scrollTo(0, restoreY); }, 50); }
-if (MODE === 'local'){ saveState='saved'; render(); }
+wbCollect();
+if (MODE === 'local'){ if (WB_DIRTY){ autoTouch(); mineSave(); } saveState='saved'; render(); }
 else if (window.claude && window.claude.use){
   window.claude.use('sample').then(function(sm){ SAMPLE=sm||null; if(tab==='offers'||tab==='travel') render(); }).catch(function(){});
   window.claude.use('mcp').then(function(m){ MCP=m||null; if(tab==='travel') render(); }).catch(function(){});
-  window.claude.use('artifact').then(function(a){artifact=a; saveState=a?'saved':'local'; render(); if(a && BILT_ROLLED){ toast('New Bilt statement started'); changed(); }}).catch(function(){saveState='local';render();});
+  window.claude.use('artifact').then(function(a){artifact=a; saveState=a?'saved':'local'; render(); if(a && BILT_ROLLED){ toast('New Bilt statement started'); changed(); } else if(a && WB_DIRTY){ WB_DIRTY=false; changed(); }}).catch(function(){saveState='local';render();});
 } else { saveState='local'; render(); }
 })();
 </script>
